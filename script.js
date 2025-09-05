@@ -1,46 +1,38 @@
-const URL = "https://teachablemachine.withgoogle.com/models/XXXX/"; // your model url
-let model, webcam;
+const URL = "https://teachablemachine.withgoogle.com/models/XXXX/"; // replace with your model
+let model, maxPredictions;
 
 async function init() {
-    const modelURL = URL + "model.json";
-    const metadataURL = URL + "metadata.json";
-    model = await tmPose.load(modelURL, metadataURL);
+  const modelURL = URL + "model.json";
+  const metadataURL = URL + "metadata.json";
 
-    const size = 200;
-    const flip = true;
-    webcam = new tmPose.Webcam(size, size, flip);
-    await webcam.setup();
-    await webcam.play();
-    window.requestAnimationFrame(loop);
-
-    document.getElementById("status").innerText = "Camera started!";
+  model = await tmImage.load(modelURL, metadataURL);
+  maxPredictions = model.getTotalClasses();
 }
 
-async function loop() {
-    webcam.update();
-    await predict();
-    window.requestAnimationFrame(loop);
-}
+init();
 
-async function predict() {
-    const { pose, posenetOutput } = await model.estimatePose(webcam.canvas);
-    const prediction = await model.predict(posenetOutput);
+document.getElementById("imageUpload").addEventListener("change", handleImage);
 
-    let command = "0"; // stop by default
-    prediction.forEach(p => {
-        if (p.probability > 0.9) {
-            if (p.className === "Forward") command = "1";
-            if (p.className === "Backward") command = "2";
-            if (p.className === "Left") command = "3";
-            if (p.className === "Right") command = "4";
-            if (p.className === "Stop") command = "0";
-        }
-    });
+async function handleImage(event) {
+  const file = event.target.files[0];
+  const img = document.getElementById("uploadedImage");
+  img.src = URL.createObjectURL(file);
+  img.style.display = "block";
 
-    sendToThingSpeak(command);
-}
+  img.onload = async () => {
+    const prediction = await model.predict(img);
+    console.log(prediction);
 
-function sendToThingSpeak(cmd) {
-    const WRITE_API_KEY = "YOUR_WRITE_API_KEY"; // put your ThingSpeak Write API key
-    fetch(`https://api.thingspeak.com/update?api_key=${WRITE_API_KEY}&field1=${cmd}`);
+    // show best class
+    let bestClass = prediction[0].className;
+    let bestProb = prediction[0].probability;
+    for (let i = 1; i < prediction.length; i++) {
+      if (prediction[i].probability > bestProb) {
+        bestClass = prediction[i].className;
+        bestProb = prediction[i].probability;
+      }
+    }
+    document.getElementById("prediction").innerText =
+      "Prediction: " + bestClass + " (" + (bestProb * 100).toFixed(2) + "%)";
+  };
 }
